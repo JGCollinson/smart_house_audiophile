@@ -1,0 +1,109 @@
+# Homeserver stack: Plex (NVENC) and Ollama on the host GPU.
+# Music Assistant runs as a Home Assistant app inside the HAOS VM, not here.
+# Media library stays on the IronWolf NTFS volume at /mnt/media (do not reformat).
+
+services:
+  plex:
+    image: lscr.io/linuxserver/plex:latest
+    container_name: plex
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Los_Angeles
+      - VERSION=docker
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
+    volumes:
+      - /var/lib/homeserver/plex:/config
+      - /var/lib/homeserver/plex-transcode:/transcode
+      - /mnt/media/library:/data/library:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - /var/lib/homeserver/ollama:/root/.ollama
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Los_Angeles
+      - WEBUI_PORT=8080
+      - TORRENTING_PORT=6881
+    ports:
+      - "8080:8080"
+      - "6881:6881"
+      - "6881:6881/udp"
+    volumes:
+      - /var/lib/homeserver/qbittorrent:/config
+      - /mnt/media/library/downloads/movies:/downloads/movies
+      - "/mnt/media/library/downloads/tv shows:/downloads/tv"
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: prowlarr
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Los_Angeles
+      - PROWLARR__LOG__ANALYTICSENABLED=false
+    ports:
+      - "9696:9696"
+    volumes:
+      - /var/lib/homeserver/prowlarr:/config
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    container_name: radarr
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Los_Angeles
+      - RADARR__LOG__ANALYTICSENABLED=false
+    ports:
+      - "7878:7878"
+    volumes:
+      - /var/lib/homeserver/radarr:/config
+      - /mnt/media/library:/data
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    container_name: sonarr
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Los_Angeles
+      - SONARR__LOG__ANALYTICSENABLED=false
+    ports:
+      - "8989:8989"
+    volumes:
+      - /var/lib/homeserver/sonarr:/config
+      - /mnt/media/library:/data

@@ -1,26 +1,26 @@
 # Home server
 
-This PC is the server for Plex, Music Assistant, and a local LLM. The headless install comes later. Room players are in [players.md](players.md).
+This PC is the headless Ubuntu server for Plex, Music Assistant, and a local LLM. The hostname is `242test1`. Service URLs and start commands are in [compose/README.md](compose/README.md). Room players are in [players.md](players.md).
 
-The only purchase is one hard drive. Home Assistant is already running on Windows. The drive is for the media library.
+The Seagate IronWolf holds the media library. Home Assistant OS runs as a virtual machine on this machine.
 
 ## The machine
 
 - Gigabyte [H97N-WIFI](https://www.gigabyte.com/Motherboard/GA-H97N-WIFI-rev-10) mini-ITX, BIOS F8, one PCIe slot, four SATA ports
-- Intel i5-4590 (4 cores, 2014). [Music Assistant’s install notes](https://www.music-assistant.io/installation/) support Intel CPUs up to about 10 years old, and say CPUs up to about 15 years old may still work. This chip is in that middle band. The test is Music Assistant on this Windows PC, inside Home Assistant OS, before any other computer is considered.
-- 16 GB DDR3 (2×8 GB). Both slots are full, and 16 GB is the board maximum. System memory only installs in those two slots. A USB stick is storage. On a headless Linux install, 16 GB is enough: the LLM stays in GPU memory, and Plex plus Music Assistant together sit in a few gigabytes. During the Linux phase, zram stretches that 16 GB. No memory hardware to buy.
-- Zotac RTX 3060, 12 GB, power cap 170 W. Measured at 31 W while driving the 1440p desktop. This card is the Plex transcoder (NVENC, including HEVC, which the Haswell iGPU cannot do) and the LLM device. An 8B model fits with room for long context. A 14B Q4 model fits at a shorter context. A dense 32B model does not fit.
-- Samsung 860 QVO 1 TB, about 437 GB free. This stays the boot disk: OS, Plex database, transcode temp, and model files. A 14B model is about 9 GB, so the SSD is large enough.
-- Onboard Intel I217-V, MAC `1C:1B:0D:6E:51:20`. This is the server port. Both onboard Ethernet ports are unplugged. The live link is the Intel Wireless-AC 7260. The cable moves to the Intel port when the server is wired. Gigabit is already enough. No network card to buy.
+- Intel i5-4590 (4 cores, 2014). [Music Assistant’s install notes](https://www.music-assistant.io/installation/) support Intel CPUs up to about 10 years old, and say CPUs up to about 15 years old may still work. This chip is in that middle band. Music Assistant is running on it.
+- 16 GB DDR3 (2×8 GB). Both slots are full, and 16 GB is the board maximum. System memory only installs in those two slots. A USB stick is storage. zram (about 7.5 GB) stretches that 16 GB. The LLM stays in GPU memory, and Plex plus Music Assistant together sit in a few gigabytes.
+- Zotac RTX 3060, 12 GB, power cap 170 W. On this headless install the card idled near 19 W. The same card drew 31 W while driving the 1440p desktop. This card is the Plex transcoder (NVENC, including HEVC, which the Haswell iGPU cannot do) and the LLM device. An 8B model fits with room for long context. A 14B Q4 model fits at a shorter context. A dense 32B model does not fit.
+- Samsung 860 QVO 1 TB, about 836 GB free. This is the boot disk: OS, Plex database, transcode temp, and model files. A 14B model is about 9 GB, so the SSD is large enough.
+- Onboard Intel I217-V, MAC `1C:1B:0D:6E:51:20`, interface `eno1`, bridged as `br0` at `192.168.86.29`. This is the server port. The wireless interface is down. Gigabit is already enough. No network card to buy.
 
 Parts that stay as they are: the 16 GB of RAM, the RTX 3060, the i5-4590, the 1 TB SSD, and the onboard Intel Ethernet. A second 8 TB IronWolf is the backup disk when one is wanted. The board has three free SATA ports after the first IronWolf, so it can be added later without a controller card.
 
 ## Power
 
-The GPU reading is measured. The rest is a planning range for a headless box with the monitor removed and the hard drive spun down when idle.
+The GPU idle reading on this headless install is about 19 W. The rest is a planning range for the box with the hard drive spun down when idle.
 
 - Headless idle target: 40–60 W
-- Desktop as it sits today, GPU alone: 31 W, so the whole PC with the monitor is well above the headless target
+- GPU alone at idle on this install: about 19 W. The same card drew 31 W while driving the 1440p desktop.
 - A local-LLM session peaks near 200–250 W and only while a chat is generating. An hour of that is a few cents. Idle time is the electric bill
 
 Annual energy is `watts / 1000 × 24 × 365 × your $/kWh`.
@@ -30,69 +30,66 @@ Annual energy is `watts / 1000 × 24 × 365 × your $/kWh`.
 - 50 W at $0.20 / kWh is about $88 / year
 - 50 W at $0.30 / kWh is about $131 / year
 
-A second 7200 RPM drive left spinning adds roughly 6–8 W, about $8–14 / year at $0.16 / kWh. The server spins the media disk down after it has been idle.
+A second 7200 RPM drive left spinning adds roughly 6–8 W, about $8–14 / year at $0.16 / kWh. The IronWolf spindown service (`hdparm-spindown-sda.service`) parks `/dev/sda` after about 30 minutes idle.
 
-In an outage the PC drops with the power and comes back when utility power returns, once the BIOS is set to power on after AC loss. That setting is part of the OS pass below.
+In an outage the PC drops with the power and comes back when utility power returns, when the BIOS is set to power on after AC loss. Docker restarts Plex and Ollama, and the Home Assistant VM is set to start on boot.
 
-## Buy
+## The drive
 
-**$280.99.** One drive.
+**$280.99.** The drive is installed.
 
-[Seagate IronWolf 8 TB ST8000VN004 at Office Depot](https://www.officedepot.com/a/products/8178125/Seagate-IronWolf-ST8000VN004-8-TB-Hard/). 3.5-inch, SATA 6 Gb/s, CMR, 7200 RPM, 256 MB cache, 3-year warranty. It plugs into a free SATA port on the H97N-WIFI and uses a normal SATA power connector. Seagate is a storage company. The disk is local, and Seagate cannot read what is stored on it. Office Depot (The ODP Corporation) is the seller. Use a SATA data cable and a SATA power plug already in the case.
+[Seagate IronWolf 8 TB ST8000VN004 at Office Depot](https://www.officedepot.com/a/products/8178125/Seagate-IronWolf-ST8000VN004-8-TB-Hard/). 3.5-inch, SATA 6 Gb/s, CMR, 7200 RPM, 256 MB cache, 3-year warranty. Seagate is a storage company. The disk is local, and Seagate cannot read what is stored on it. Office Depot (The ODP Corporation) is the seller.
 
-Before ordering, confirm all of these in the case. This is a mini-ITX build with the 3060 already in the only slot.
-
-- [ ] A free 3.5-inch bay, with airflow across the drive
-- [ ] A spare SATA power connector from the power supply
-- [ ] A spare SATA data cable already in the case
-- [ ] The wattage printed on the power-supply label. The system already runs this 3060, and one hard drive adds about 8 W, so wattage is not the expected limit. Connector count is.
-
-If there is no 3.5-inch bay, the replacement is a mini-ITX case that clears this 3060 and holds two 3.5-inch drives, roughly $60–90. The media disk is internal SATA so it can spin down and stay attached.
+It is `/dev/sda`, about 7.3 TB, NTFS, mounted at `/mnt/media` (about 153 GB used). Leave that filesystem as NTFS.
 
 ## Remote power
 
 No extra hardware. The PC stays plugged in with the power-supply switch on. Off means a software shutdown: the board still feeds the Intel network chip a watt or two of standby power, which is what lets a packet turn it back on.
 
-The Ethernet cable is on the Intel I217-V (`1C:1B:0D:6E:51:20`). That is the port the BIOS can wake.
+The Ethernet cable is on the Intel I217-V (`eno1`, `1C:1B:0D:6E:51:20`), bridged as `br0`. That is the port the BIOS can wake. Linux sets wake-on-magic-packet on `eno1` at every boot.
 
-BIOS, on the same pass as the Linux install:
+BIOS for that port:
 
 - ErP disabled, so standby power still reaches the network chip
 - PME / wake on LAN enabled
 - Restore on AC power loss set to power on
 
+Those BIOS values, and a wake from another computer, are still to be confirmed.
+
 Power off from the other computer, on the home network: SSH in and run `sudo systemctl poweroff`. That flushes the IronWolf and shuts down cleanly. SSH stays on the LAN, with a key. The SSH port stays closed to the internet.
 
-Power on from the other computer, on the same LAN: send a Wake-on-LAN magic packet to `1C:1B:0D:6E:51:20`. Linux on the server is set with `ethtool` so wake-on-magic-packet survives a reboot. A magic packet has no password, so it is only used on the home network. UDP port 9 is not forwarded on the router.
+Power on from the other computer, on the same LAN: send a Wake-on-LAN magic packet to `1C:1B:0D:6E:51:20`. A magic packet has no password, so it is only used on the home network. UDP port 9 is not forwarded on the router.
 
 From outside the house, the path is a VPN into the home network, or a Wake-on-LAN button the router already has, then the same SSH command and the same magic packet. The router is already on when this PC is off.
 
 If Linux is frozen, SSH cannot shut it down. That case is the front power button.
 
-## Home Assistant on Windows
+## Services
 
-Windows 10 Home stays. Home Assistant OS 18.4 is a virtual machine in [VirtualBox](https://www.virtualbox.org/), which is the hypervisor the [Windows install guide](https://www.home-assistant.io/installation/windows/) uses for this disk image. The virtual machine is local. Oracle ships VirtualBox and does not hold the Home Assistant data.
+Home Assistant OS is the libvirt virtual machine `haos`: 2 vCPUs, 4 GB RAM, disk `/var/lib/libvirt/images/haos.qcow2`, bridged to `br0`. Open [http://192.168.86.57/](http://192.168.86.57/). Music Assistant is the Home Assistant app, also at [http://192.168.86.57:8095](http://192.168.86.57:8095). Players have to be on this same flat network.
 
-- Disk: `C:\Users\jgarr\VirtualBox VMs\Home Assistant\haos_ova-18.4.vdi`
-- 2 vCPUs and 4 GB RAM. Music Assistant’s notes ask for at least 2 GB, and 4 GB when the machine is also doing other work. EFI is on.
-- Bridged to the Intel Wireless-AC 7260. Both Ethernet ports are unplugged, so Wi-Fi is the only live network. This boot came up at `192.168.86.27`. Open [http://homeassistant.local:8123](http://homeassistant.local:8123).
-- The virtual machine starts when this Windows user signs in.
+Plex is [http://192.168.86.29:32400/web](http://192.168.86.29:32400/web). It is claimed. The library files are on the IronWolf at `/mnt/media/library` (`/data/library` in the container). Add that folder as a library in the Plex web UI, and turn on hardware acceleration under Settings → Transcoder. The database and transcode temp stay on the SSD. The 3060 stays on the host for Plex and Ollama.
 
-Shut it down from PowerShell. This sends the power button, so Home Assistant can flush its disk:
+Ollama is [http://192.168.86.29:11434](http://192.168.86.29:11434). The installed model is `llama3.1:8b`. A 14B Q4 model fits on this card when that quality is wanted.
 
-```powershell
-& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" controlvm "Home Assistant" acpipowerbutton
-```
+Start and stop commands are in [compose/README.md](compose/README.md).
 
-Start it again in the background:
+## Kitchen radio shows
 
-```powershell
-& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" startvm "Home Assistant" --type headless
-```
+`radio-shows.service` runs [radio/shows.py](radio/shows.py) as `username` and starts on boot. It uses the Eastern clock, `America/New_York`. The server has to be on. At the start of a show it plays that station on the Music Assistant player **Kitchen speaker** (the Sony SRS-RA3000). At the end it stops that player.
 
-If that shutdown does not finish, power it off with `controlvm "Home Assistant" poweroff`. The same actions are in the VirtualBox window: select **Home Assistant**, then **Start**, or **Close** and send the shutdown signal.
+| Station | Show | Eastern | Pacific | Style |
+| --- | --- | --- | --- | --- |
+| SiriusXMU, ch. 35 | Download 15 | Saturday 6:00–7:00 PM | Saturday 3:00–4:00 PM | indie countdown |
+| SiriusXMU, ch. 35 | Complete Control: Aquarium Drunkard | Wednesday 10:00 PM–midnight | Wednesday 7:00–9:00 PM | folk, psych, deep cuts |
+| SiriusXMU, ch. 35 | Complete Control: Gorilla vs. Bear | Thursday 10:00 PM–midnight | Thursday 7:00–9:00 PM | indie, electronic |
+| Hot 97 | Funk Flex | Saturday 7:00 PM–midnight | Saturday 4:00–9:00 PM | hip-hop |
 
-Onboarding happens in the browser. Music Assistant is then installed from the Home Assistant app store. That app is the supported way to run it on Home Assistant OS, including in a virtual machine, and it is the CPU test for this i5-4590. Players have to be on this same flat network. A cable on the Intel I217-V (`1C:1B:0D:6E:51:20`) is the later bridge, once that port is the one in use.
+Saturday at 7:00 PM Eastern the kitchen switches from Download 15 to Funk Flex.
+
+During a show the script writes each new artist and title to `radio-logs/MM-DD-YYYY <show>.txt`. The date is the show’s Eastern start date. When the show ends, that file is committed on `main` and pushed to GitHub. The commit message is the same text as the filename, without `.txt`.
+
+Every Friday at noon Eastern, the script takes the newest log for each show and adds tracks to the matching Tidal playlist: Download 15, Funk Flex, Complete Control: Aquarium Drunkard, and Complete Control: Gorilla vs. Bear. A track already on the playlist is left as it is. A title with no Tidal match is left off the playlist, and the reason is in `journalctl -u radio-shows.service`.
 
 ## Leveling the players
 
@@ -114,9 +111,3 @@ On each louder player:
 3. Leave the reference player at Maximum Volume 100 and Gain 0. Gain cannot add more than 15 dB. A boost can clip, so a Safety Limiter goes after the Gain filter when Gain is raised.
 
 Repeat the readings when a speaker moves.
-
-## After the drive is installed
-
-1. BIOS: restore on AC power loss set to power on. ErP disabled. Wake on LAN enabled. Wireless radio off. The Ethernet cable is on the Intel I217-V. Enable magic-packet wake in Linux, and confirm from the other computer: SSH poweroff, then a magic packet brings it back.
-2. Replace Windows 10 Home with a headless Debian or Ubuntu Server install on the existing SSD. Copy off anything that still needs to be kept first, including the Home Assistant virtual machine if that install is still the one to keep. No desktop environment, so the 3060 is not held awake the way it is at 31 W on the desktop. 16 GB is enough for this layout.
-3. Plex on the 3060’s hardware encoder. Library on the IronWolf. Database and transcode temp on the SSD. Music Assistant in Docker, with the music library on the IronWolf. Then a local runner (Ollama or llama.cpp) with an 8B model as the default, and a 14B Q4 model when the higher quality at a shorter context is wanted.

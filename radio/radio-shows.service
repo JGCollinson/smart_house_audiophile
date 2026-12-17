@@ -1,0 +1,17 @@
+[Unit]
+Description=Kitchen radio show scheduler
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=username
+Group=username
+WorkingDirectory=/home/username/smart_house_audiophile
+Environment=HOME=/home/username
+ExecStart=/usr/bin/python3 /home/username/smart_house_audiophile/radio/shows.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target
