@@ -1,6 +1,6 @@
 # Home server
 
-This PC is the server for Plex, Music Assistant, and a local LLM. The headless install comes later. Room players are a separate project.
+This PC is the server for Plex, Music Assistant, and a local LLM. The headless install comes later. Room players are in [players.md](players.md).
 
 The only purchase is one hard drive. Home Assistant is already running on Windows. The drive is for the media library.
 
