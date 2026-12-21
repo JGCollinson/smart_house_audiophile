@@ -24,7 +24,9 @@ TOKEN_PATH = Path.home() / ".config" / "music-assistant" / "token"
 REPO = Path("/home/username/smart_house_audiophile")
 LOG_DIR = REPO / "radio-logs"
 PLAYLIST_IDS_PATH = REPO / "radio" / "tidal-playlists.json"
-PLAYLIST_SYNC_STAMP = REPO / "radio" / ".last-playlist-sync"
+LOG_CHECK_STAMP = REPO / "radio" / ".checked-show-logs"
+LOG_CHECK_HOUR = 1
+LOG_CHECK_LOOKBACK_DAYS = 8
 TIDAL_OWNER = "jgarrettcollinson@outlook.com"
 PLAYLIST_NAMES = {
     "Download 15": "Download 15",
@@ -242,7 +244,7 @@ def show_window(show: Show, day) -> tuple[datetime, datetime]:
 
 def upcoming(now: datetime):
     found = []
-    for offset in range(-1, 8):
+    for offset in range(-LOG_CHECK_LOOKBACK_DAYS, 8):
         day = (now + timedelta(days=offset)).date()
         for show in SHOWS:
             if day.weekday() != show.weekday:
@@ -556,8 +558,9 @@ def pull_logs() -> None:
         log(f"git pull failed, using the logs already on disk: {detail}")
 
 
-def sync_show_playlist(show: Show) -> None:
-    path = latest_show_log(show)
+def sync_show_playlist(show: Show, path: Path | None = None) -> None:
+    if path is None:
+        path = latest_show_log(show)
     if path is None:
         log(f"no log yet for {show.name}")
         return
@@ -581,41 +584,97 @@ def sync_show_playlist(show: Show) -> None:
     log(f"{show.name}: added {added}")
 
 
-def sync_tidal_playlists() -> bool:
-    log("updating Tidal playlists from the newest show logs")
-    pull_logs()
-    ok = True
-    for show in SHOWS:
+def occurrence_key(show: Show, start: datetime) -> str:
+    return f"{start.strftime('%m-%d-%Y')} {show.label()}"
+
+
+def log_check_time(end: datetime) -> datetime:
+    check = end.replace(hour=LOG_CHECK_HOUR, minute=0, second=0, microsecond=0)
+    if check <= end:
+        check += timedelta(days=1)
+    return check
+
+
+def load_checked_logs() -> set[str]:
+    if not LOG_CHECK_STAMP.exists():
+        return set()
+    return {
+        line.strip()
+        for line in LOG_CHECK_STAMP.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+
+
+def save_checked_logs(keys: set[str]) -> None:
+    def start_date(value: str) -> datetime:
         try:
-            sync_show_playlist(show)
+            return datetime.strptime(value[:10], "%m-%d-%Y")
+        except ValueError:
+            return datetime.min
+
+    recent = sorted(keys, key=start_date)[-40:]
+    LOG_CHECK_STAMP.write_text("\n".join(recent) + "\n", encoding="utf-8")
+
+
+def shows_due_for_log_check(now: datetime):
+    checked = load_checked_logs()
+    due = []
+    oldest = now - timedelta(days=LOG_CHECK_LOOKBACK_DAYS)
+    for start, end, show in upcoming(now):
+        if end < oldest or now < log_check_time(end):
+            continue
+        if occurrence_key(show, start) in checked:
+            continue
+        due.append((start, end, show))
+    return due
+
+
+def next_log_check(now: datetime):
+    checked = load_checked_logs()
+    later = []
+    for start, end, show in upcoming(now):
+        check = log_check_time(end)
+        if check > now and occurrence_key(show, start) not in checked:
+            later.append(check)
+    if not later:
+        return None
+    return min(later)
+
+
+def check_show_log(show: Show, start: datetime) -> None:
+    path = LOG_DIR / f"{start.strftime('%m-%d-%Y')} {show.label()}.txt"
+    if not path.exists():
+        log(f"missing log for {show.name}: {path.name}")
+        return
+    text = path.read_text(encoding="utf-8")
+    songs = songs_in_log(path)
+    if "Playback did not start." in text:
+        log(f"{path.name}: playback did not start")
+    elif not songs:
+        log(f"{path.name}: no song titles")
+    else:
+        log(f"{path.name}: {len(songs)} titles")
+    sync_show_playlist(show, path)
+
+
+def check_due_show_logs(now: datetime) -> bool:
+    due = shows_due_for_log_check(now)
+    if not due:
+        return True
+    log("checking show logs")
+    pull_logs()
+    checked = load_checked_logs()
+    ok = True
+    for start, _, show in due:
+        try:
+            check_show_log(show, start)
         except Exception as exc:
             ok = False
-            log(f"{show.name} playlist update failed: {exc}")
-    if not ok:
-        return False
-    PLAYLIST_SYNC_STAMP.write_text(
-        datetime.now(ZONE).date().isoformat() + "\n",
-        encoding="utf-8",
-    )
-    return True
-
-
-def next_friday_noon(now: datetime) -> datetime:
-    days_ahead = (4 - now.weekday()) % 7
-    noon = (now + timedelta(days=days_ahead)).replace(
-        hour=12, minute=0, second=0, microsecond=0
-    )
-    if noon <= now:
-        noon += timedelta(days=7)
-    return noon
-
-
-def friday_sync_due(now: datetime) -> bool:
-    if now.weekday() != 4 or (now.hour, now.minute) < (12, 0):
-        return False
-    if not PLAYLIST_SYNC_STAMP.exists():
-        return True
-    return PLAYLIST_SYNC_STAMP.read_text(encoding="utf-8").strip() != now.date().isoformat()
+            log(f"{show.name} log check failed: {exc}")
+            continue
+        checked.add(occurrence_key(show, start))
+        save_checked_logs(checked)
+    return ok
 
 
 def warn_if_push_unconfigured() -> None:
@@ -655,16 +714,16 @@ def serve() -> None:
                 log(f"{show.name} failed: {exc}")
                 time.sleep(30)
             continue
-        if friday_sync_due(now):
-            if not sync_tidal_playlists():
+        if shows_due_for_log_check(now):
+            if not check_due_show_logs(now):
                 time.sleep(30)
             continue
         start, _, show = next_show(now)
-        friday = next_friday_noon(now)
+        log_check = next_log_check(now)
         push_pending()
-        if friday < start:
-            log(f"next is the Tidal playlist update at {friday.strftime('%A %I:%M %p %Z')}")
-            wait_until(friday)
+        if log_check is not None and log_check < start:
+            log(f"next is the log check at {log_check.strftime('%A %I:%M %p %Z')}")
+            wait_until(log_check)
         else:
             log(f"next is {show.name} at {start.strftime('%A %I:%M %p %Z')}")
             wait_until(start)
