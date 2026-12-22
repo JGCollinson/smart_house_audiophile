@@ -7,6 +7,7 @@ services:
     image: lscr.io/linuxserver/plex:latest
     container_name: plex
     restart: unless-stopped
+    runtime: nvidia
     network_mode: host
     environment:
       - PUID=1000
@@ -31,12 +32,19 @@ services:
     image: ollama/ollama:latest
     container_name: ollama
     restart: unless-stopped
+    runtime: nvidia
     ports:
       - "11434:11434"
     volumes:
       - /var/lib/homeserver/ollama:/root/.ollama
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      # Grok Build's agent prompt is about 16k tokens; 64k leaves room for tools and replies.
+      # q8 KV cache keeps llama3.1:8b plus that window inside the 3060's 12 GB.
+      - OLLAMA_CONTEXT_LENGTH=65536
+      - OLLAMA_KV_CACHE_TYPE=q8_0
+      - OLLAMA_FLASH_ATTENTION=1
     deploy:
       resources:
         reservations:
