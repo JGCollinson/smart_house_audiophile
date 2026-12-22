@@ -1,4 +1,4 @@
-# Homeserver stack: Plex (NVENC) and Ollama on the host GPU.
+# Homeserver stack: Plex (NVENC) on the host GPU.
 # Music Assistant runs as a Home Assistant app inside the HAOS VM, not here.
 # Media library stays on the IronWolf NTFS volume at /mnt/media (do not reformat).
 
@@ -20,31 +20,6 @@ services:
       - /var/lib/homeserver/plex:/config
       - /var/lib/homeserver/plex-transcode:/transcode
       - /mnt/media/library:/data/library:ro
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-
-  ollama:
-    image: ollama/ollama:latest
-    container_name: ollama
-    restart: unless-stopped
-    runtime: nvidia
-    ports:
-      - "11434:11434"
-    volumes:
-      - /var/lib/homeserver/ollama:/root/.ollama
-    environment:
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
-      # Grok Build's agent prompt is about 16k tokens; 64k leaves room for tools and replies.
-      # q8 KV cache keeps llama3.1:8b plus that window inside the 3060's 12 GB.
-      - OLLAMA_CONTEXT_LENGTH=65536
-      - OLLAMA_KV_CACHE_TYPE=q8_0
-      - OLLAMA_FLASH_ATTENTION=1
     deploy:
       resources:
         reservations:
