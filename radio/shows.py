@@ -217,6 +217,27 @@ def now_playing(player_id: str) -> tuple[str, str, str]:
     return state, artist, title
 
 
+def player_was_stopped(state: str) -> bool:
+    return state in {"paused", "idle", "off"}
+
+
+def logged_song_count(path: Path) -> int:
+    count = 0
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^\d{1,2}:\d{2}\s*[AP]M\s+", raw):
+            count += 1
+    return count
+
+
+def last_logged_song(path: Path) -> tuple[str, str] | None:
+    last = None
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^\d{1,2}:\d{2}\s*[AP]M\s+(.+?)\s+[—-]\s+(.+)$", raw)
+        if match:
+            last = (match.group(1).strip().casefold(), match.group(2).strip().casefold())
+    return last
+
+
 def song_line(artist: str, title: str) -> str | None:
     if not title and not artist:
         return None
@@ -362,13 +383,33 @@ def push_pending() -> None:
 
 def run_show(show: Show, start: datetime, end: datetime) -> None:
     path = log_path(show, start)
+    already_started = path.exists() and path.stat().st_size > 0
     write_header(path, show, start, end)
     log(f"starting {show.name}")
     player_id = None
     playback_started = False
+    hold_quiet = False
     deadline = time.monotonic() + START_RETRY_SECONDS
     uri = None
-    while time.monotonic() < deadline and datetime.now(ZONE) < end:
+    if already_started:
+        try:
+            player = kitchen_player()
+            player_id = player["player_id"]
+            state, _, _ = now_playing(player_id)
+            if state in {"playing", "buffering"} or player_was_stopped(state):
+                playback_started = True
+                hold_quiet = player_was_stopped(state)
+                if hold_quiet:
+                    log(f"{show.name} is already stopped, leaving the kitchen quiet")
+                else:
+                    log(f"{show.name} is already playing on {player_id}")
+        except Exception as exc:
+            log(f"could not read the kitchen speaker: {exc}")
+    while (
+        not playback_started
+        and time.monotonic() < deadline
+        and datetime.now(ZONE) < end
+    ):
         try:
             player = kitchen_player()
             player_id = player["player_id"]
@@ -392,14 +433,17 @@ def run_show(show: Show, start: datetime, end: datetime) -> None:
         commit_log(path, commit_message(show, start))
         return
 
-    last_song: tuple[str, str] | None = None
-    song_count = 0
+    last_song = last_logged_song(path)
+    song_count = logged_song_count(path)
     while datetime.now(ZONE) < end:
         try:
             state, artist, title = now_playing(player_id)
-            if state not in {"playing", "buffering"}:
-                log(f"player left {state or 'unknown'}, starting the stream again")
-                start_playback(player_id, uri)
+            if player_was_stopped(state):
+                if not hold_quiet:
+                    log(f"player {state}, leaving the kitchen quiet")
+                hold_quiet = True
+            elif state in {"playing", "buffering"}:
+                hold_quiet = False
             line = song_line(artist, title)
             key = (artist.casefold(), title.casefold())
             if line and key != last_song:

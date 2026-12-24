@@ -1,0 +1,21 @@
+[Unit]
+Description=Calibre HTML login proxy
+After=network-online.target calibre-server.service
+Wants=network-online.target
+Requires=calibre-server.service
+
+[Service]
+Type=simple
+User=username
+Group=username
+WorkingDirectory=/home/username/smart_house_audiophile/calibre-proxy
+ExecStart=/usr/bin/python3 /home/username/smart_house_audiophile/calibre-proxy/proxy.py
+Restart=on-failure
+RestartSec=3
+Environment=CALIBRE_PROXY_HOST=0.0.0.0
+Environment=CALIBRE_PROXY_PORT=8084
+Environment=CALIBRE_UPSTREAM_HOST=127.0.0.1
+Environment=CALIBRE_UPSTREAM_PORT=8083
+
+[Install]
+WantedBy=multi-user.target
