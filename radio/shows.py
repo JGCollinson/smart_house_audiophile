@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Play the kitchen radio shows and keep a song list for each one.
 
-The clock is America/New_York, which is the clock SiriusXM and Hot 97 publish.
+The clock is America/New_York, which is the clock SiriusXM publishes.
 The kitchen speaker is the Music Assistant player named Kitchen speaker.
 """
 
@@ -30,14 +30,11 @@ LOG_CHECK_LOOKBACK_DAYS = 8
 TIDAL_OWNER = "jgarrettcollinson@outlook.com"
 PLAYLIST_NAMES = {
     "Download 15": "Download 15",
-    "Funk Flex": "Funk Flex",
     "Complete Control Aquarium Drunkard": "Complete Control: Aquarium Drunkard",
     "Complete Control Gorilla vs. Bear": "Complete Control: Gorilla vs. Bear",
+    "Complete Control Brooklyn Vegan": "Complete Control: Brooklyn Vegan",
 }
 PLAYER_NAME = "Kitchen speaker"
-HOT97_URL = (
-    "https://playerservices.streamtheworld.com/api/livestream-redirect/WQHTAAC.aac"
-)
 ZONE = ZoneInfo("America/New_York")
 POLL_SECONDS = 20
 START_RETRY_SECONDS = 5 * 60
@@ -47,11 +44,6 @@ STATION_TITLES = {
     "sirius xmu",
     "siriusxm",
     "sirius xm",
-    "hot 97",
-    "hot97",
-    "wqht",
-    "wqht-fm",
-    "wqhtfm",
 }
 
 
@@ -74,7 +66,7 @@ SHOWS = (
     Show("Download 15", 5, 18, 0, 19, 0, "sirius"),
     Show("Complete Control: Aquarium Drunkard", 2, 22, 0, 0, 0, "sirius"),
     Show("Complete Control: Gorilla vs. Bear", 3, 22, 0, 0, 0, "sirius"),
-    Show("Funk Flex", 5, 19, 0, 0, 0, "hot97"),
+    Show("Complete Control: Brooklyn Vegan", 0, 22, 0, 0, 0, "sirius"),
 )
 
 
@@ -177,8 +169,6 @@ def sirius_uri() -> str:
 
 
 def media_uri(source: str) -> str:
-    if source == "hot97":
-        return HOT97_URL
     return sirius_uri()
 
 
@@ -816,7 +806,7 @@ def test_play(source: str, seconds: int) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--test", choices=("sirius", "hot97"))
+    parser.add_argument("--test", choices=("sirius",))
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--log-name")
     args = parser.parse_args()
